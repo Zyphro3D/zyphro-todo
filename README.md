@@ -214,7 +214,7 @@ curl -s -X POST http://127.0.0.1:8765/api/task \
 
 La construction se fait sous Linux : rien n'est compilé côté appli, Electron est repris tel quel.
 
-1. Télécharger le zip officiel d'Electron pour `win32-x64` depuis les [versions publiées d'Electron](https://github.com/electron/electron/releases) et l'enregistrer sous `build/electron.zip`.
+1. Télécharger le zip officiel d'Electron pour `win32-x64` depuis les [versions publiées d'Electron](https://github.com/electron/electron/releases) et l'enregistrer sous `build/electron.zip`. Le widget 0.2.2 est construit avec Electron 45.5.0 : vérifier l'empreinte SHA-256 du zip contre le fichier `SHASUMS256.txt` de la même version. `build.py` coupe aussi les fuses RunAsNode, NODE_OPTIONS et `--inspect` dans l'exe.
 2. Préparer un Python avec les outils :
 
    ```bash

@@ -94,9 +94,12 @@ function createWindow() {
   win = new BrowserWindow({
     ...b, minWidth: 260, minHeight: 200, frame: false, alwaysOnTop: true, skipTaskbar: true,
     backgroundColor: '#14161a', show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
   win.setAlwaysOnTop(true, 'floating');
+  // la fenêtre n'affiche que index.html : aucune navigation ni nouvelle fenêtre
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.loadFile('index.html');
   win.once('ready-to-show', () => { win.show(); if (lastState) send('state', lastState); send('online', online); });
   const keep = () => { cfg.bounds = win.getBounds(); saveCfg(); };
@@ -133,7 +136,16 @@ app.whenReady().then(() => {
 app.on('second-instance', () => { win.show(); win.focus(); });
 app.on('window-all-closed', e => e.preventDefault());
 
-ipcMain.handle('task-status', (_, id, status) => api(`/api/task/${id}`, { status }).then(refresh));
-ipcMain.handle('task-add', (_, project, title) => api('/api/task', { project, title }).then(refresh));
-ipcMain.handle('api', (_, p, body) => api(p, body).then(refresh));
-ipcMain.handle('hide', () => win.hide());
+// Messages acceptés seulement de la page du widget (cadre principal de notre fenêtre, index.html local) ;
+// le chemin passé à « api » reste sous /api/ du hub, sans « .. » ni requête.
+const fromWidget = e => !!(win && e.sender === win.webContents && e.senderFrame && !e.senderFrame.parent
+  && e.senderFrame.url.startsWith('file:') && e.senderFrame.url.split(/[?#]/)[0].endsWith('/index.html'));
+const API_PATH = /^\/api\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/i;
+const guard = f => (e, ...a) => { if (!fromWidget(e)) throw new Error('émetteur refusé'); return f(...a); };
+ipcMain.handle('task-status', guard((id, status) => api(`/api/task/${Number(id)}`, { status }).then(refresh)));
+ipcMain.handle('task-add', guard((project, title) => api('/api/task', { project, title }).then(refresh)));
+ipcMain.handle('api', guard((p, body) => {
+  if (typeof p !== 'string' || !API_PATH.test(p)) throw new Error('chemin refusé');
+  return api(p, body).then(refresh);
+}));
+ipcMain.handle('hide', guard(() => win.hide()));
